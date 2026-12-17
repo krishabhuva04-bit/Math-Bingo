@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Math Bingo</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--p:#F4C2C2;--l:#C8A2C8;--m:#B2D8B2;--c:#FFFDFD;--i:#222}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Fredoka,system-ui,sans-serif;color:var(--i);min-height:100dvh;background:#fbf7fa linear-gradient(#c8a2c830 1px,transparent 1px) 0 0/24px 24px;overflow-x:hidden}
+body::after{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(90deg,#b2d8b240 1px,transparent 1px) 0 0/24px 24px}
+#syms span{position:fixed;z-index:-1;opacity:.55;animation:f 7s ease-in-out infinite alternate}
+@keyframes f{to{transform:translateY(-22px) rotate(12deg)}}
+@keyframes pop{50%{transform:scale(1.18)}}
+#app{max-width:430px;margin:auto;padding:8px 10px calc(12px + env(safe-area-inset-bottom));text-align:center;display:flex;flex-direction:column;gap:8px}
+header{width:100%;padding:calc(10px + env(safe-area-inset-top)) 8px 10px;background:linear-gradient(90deg,var(--p),var(--l),var(--m));border-bottom:2px solid var(--i);text-align:center;font-size:clamp(15px,4.6vw,20px);font-weight:700;letter-spacing:1.5px}
+.logo{font-size:40px;font-weight:700;letter-spacing:4px;line-height:1.15}
+.logo b{-webkit-text-stroke:1.5px var(--i);paint-order:stroke fill}
+.logo.big{font-size:64px;margin:24px 0}
+.row{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
+.bar{justify-content:space-between;font-size:14px}
+.badge,.card{background:var(--c);border:2px solid var(--i);border-radius:12px;padding:4px 10px}
+.card{padding:14px;display:flex;flex-direction:column;gap:10px}
+button,input{font:600 16px Fredoka,system-ui,sans-serif;border:2px solid var(--i);border-radius:12px;padding:10px 14px;color:var(--i);background:var(--c)}
+input{width:100%;text-align:center}
+button{cursor:pointer;background:var(--p);transition:.18s;touch-action:manipulation}
+button.l{background:var(--l)}button.m{background:var(--m)}button.w,button.on{background:var(--c)}
+button.on{box-shadow:0 0 0 3px var(--l)}
+button:hover:enabled,button:active:enabled,button:focus-visible{filter:saturate(1.8) brightness(1.03);transform:translateY(-3px);box-shadow:0 6px 16px #c8a2c8aa}
+button:disabled{opacity:.45;cursor:default}button.off{background:#ccc}
+.slot{width:72px;height:36px;border:2px dashed var(--i);border-radius:8px;background:var(--c);font-size:22px;font-weight:700;line-height:32px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;width:min(100%,max(260px,calc(100dvh - 460px)));margin:auto}
+.grid button{aspect-ratio:1;padding:0;font-size:19px;background:var(--c);min-width:0}
+.grid button.s{border-radius:50%;border:5px double var(--i);animation:pop .3s}
+.s.c0{background:var(--p)}.s.c1{background:var(--l)}.s.c2{background:var(--m)}
+.die{width:64px;height:64px;padding:7px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center;border-radius:14px;background:var(--p)}
+.die.d2{background:var(--l)}.die:disabled{opacity:1}
+.die i{width:11px;height:11px;border-radius:50%;background:var(--i)}
+.die.rolling{animation:tumble .35s linear infinite}.die.d2.rolling{animation-direction:reverse}
+@keyframes tumble{25%{transform:translateY(-10px) rotateX(50deg) rotate(90deg)}50%{transform:rotate(180deg) scale(.85)}75%{transform:translateY(-6px) rotateY(50deg) rotate(270deg)}100%{transform:rotate(360deg)}}
+.over{position:fixed;inset:0;background:#2227;display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.over .card{width:100%;max-width:380px;max-height:90dvh;overflow:auto;animation:pop .4s}
+ol{text-align:left;padding-left:20px;line-height:1.45}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="syms"></div>
+<header>NATIONAL MATHEMATICS DAY</header>
+<main id="app"></main>
+<div id="modal"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const uid=()=>Math.random().toString(36).slice(2,10);
+const me=uid();
+let name=store.get('mbName',''),points=0,view='home',level=1,G=null,size=2,R=null;
+const myName=()=>name.trim()||'Player 1';
+
+[...'π∑∫√∞Δθ÷×π∑√'].forEach((s,i)=>{const e=document.createElement('span');e.textContent=s;e.style.cssText=`left:${(i*37)%92}%;top:${(i*53)%90}%;font-size:${28+i%4*10}px;color:${['#d98e8e','#a878a8','#78ae78'][i%3]};animation-delay:-${i}s`;$('#syms').append(e)});
+
+const logo=big=>`<div class="logo ${big?'big':''}" aria-label="BINGO">${[...'Β∫ΠGΘ'].map((c,i)=>`<b style="color:var(--${'plmpl'[i]})">${c}</b>`).join(' ')}</div>`;
+
+/* ---------- board ---------- */
+function shuffle(){const a=Array.from({length:25},(_,i)=>i+1);for(let i=24;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const newGame=()=>({cells:shuffle(),marks:new Set(),slots:['','',''],dice:[0,0],used:true,rolls:3,done:false,rolling:false,swap:false,msg:'Roll the dice to start.'});
+const LINES=[];for(let i=0;i<5;i++)LINES.push([0,1,2,3,4].map(j=>i*5+j),[0,1,2,3,4].map(j=>j*5+i));LINES.push([0,6,12,18,24],[4,8,12,16,20]);
+const best=()=>Math.max(...LINES.map(l=>l.filter(i=>G.marks.has(i)).length));
+function addPoints(){points+=20}
+try{localStorage.removeItem('mbPts')}catch(e){}
+
+/* ---------- screens ---------- */
+function render(){
+ const badge=`<span class="badge">Points: ${points}</span>`;
+ let h='';
+ if(view==='home')h=`<div class="row" style="justify-content:flex-end">${badge}</div>${logo(1)}
+  <button data-a="solo">1. Solo Player</button><button class="l" data-a="multi">2. Multiplayer (2–4 Players)</button><button class="m" data-a="rules">3. Rules</button>`;
+ if(view==='setup')h=`${logo()}<div class="card"><b>How many players?</b>
+  <div class="row">${[2,3,4].map(n=>`<button class="${n===size?'on':'w'}" data-a="size" data-v="${n}">${n}P</button>`).join('')}</div></div>
+  <button class="l" data-a="askCreate">Create Room</button><button class="m" data-a="askJoin">Join Room</button><button class="w" data-a="quit">Back</button>`;
+ if(view==='lobby'){const s=R.state;h=`<div class="badge"><b>${R.host?'Host (you): '+esc(myName()):s?'Host: '+esc(s.players[0].name)+' · You: '+esc(myName()):'You: '+esc(myName())}</b></div>${logo()}<div class="card">
+  <div>Room code</div><div style="font-size:32px;font-weight:700">${R.code}</div><button class="m" data-a="copy">Copy Code</button>
+  ${s?`<b>${s.players.length}/${s.size} Players Joined</b>${s.players.map(p=>`<div class="badge">${esc(p.name)}</div>`).join('')}`:'<b>Connecting…</b>'}
+  ${R.host?`<button data-a="start" ${s.players.length<2?'disabled':''}>Start Game</button>`:'<div>Waiting for the host to start.</div>'}</div><button class="w" data-a="quit">Leave room</button>`}
+ if(view==='game')h=game(badge);
+ $('#app').innerHTML=h;
+}
+const PIPS=[[],[5],[1,9],[1,5,9],[1,3,7,9],[1,3,5,7,9],[1,3,4,6,7,9]];
+const pips=d=>PIPS[d].map(p=>`<i style="grid-area:${Math.ceil(p/3)}/${(p-1)%3+1}"></i>`).join('')||'<b style="grid-area:2/2;font-size:24px">?</b>';
+function game(badge){
+ const [a,b]=G.dice,can=!G.used&&!G.done&&!G.rolling,two=G.swap?''+b+a:''+a+b,landed=a&&!G.rolling,over=landed&&Number(`${a}${b}`)>25;
+ return `<div class="row bar"><b>${esc(myName())}</b><span class="badge">${R?'Round '+R.state.round:'Level '+level}</span>${badge}</div>
+ ${R?`<div class="row" style="font-size:13px">${R.state.players.map(p=>`<span class="badge">${esc(p.name)}: ${p.best}/5 · ${p.pts} pts</span>`).join('')}</div>`:''}
+ ${logo()}
+ <div class="row">${G.slots.map(v=>`<div class="slot">${v}</div>`).join('')}<button class="w" data-a="clear">Clear</button></div>
+ <div class="grid">${G.cells.map((n,i)=>`<button class="${G.marks.has(i)?'s c'+i%3:''}" aria-pressed="${G.marks.has(i)}" data-a="cell" data-v="${i}">${n}</button>`).join('')}</div>
+ <div class="row" style="gap:14px">${[a,b].map((d,k)=>`<button class="die ${k?'d2':''} ${G.rolling?'rolling':''}" aria-label="Die ${k+1}: ${d||'not rolled'}" data-a="put" data-v="${d}" ${can?'':'disabled'}>${pips(d)}</button>`).join('')}
+ <button class="m" data-a="roll" ${G.done||G.rolling||(!R&&!G.rolls)?'disabled':''}>${G.rolling?'Rolling…':'Roll Dice'}</button></div>
+ <div class="row"><button class="l ${over?'off':''}" data-a="put" data-v="${two}" ${can&&!over?'':'disabled'}>Combine${over?' (>25 N/A)':landed?' ('+two+')':''}</button><button class="w" data-a="swap" aria-label="Swap digit order" ${can&&a!==b&&Number(''+a+b)<=25&&Number(''+b+a)<=25?'':'disabled'}>⇄</button></div>
+ <div style="font-size:14px">${R?'':`<b>Rolls Left: ${G.rolls}/3</b> · `}${G.msg}</div>
+ <div class="row">${!R&&!G.rolls&&!G.rolling?'<button class="l" data-a="retry">Try a new card</button>':''}<button class="w" data-a="quit">Quit Game</button></div>`;
+}
+const modal=h=>$('#modal').innerHTML=h?`<div class="over"><div class="card" role="dialog" aria-modal="true">${h}</div></div>`:'';
+function rules(){modal(`<h2>Rules</h2><ol>
+<li>Your 5×5 card is randomly filled with numbers 1 to 25.</li>
+<li>Roll the <b>2 separate dice</b> (each numbered <b>1 to 6</b>). After they finish rolling, you can either tap <b>Die 1</b> to use its number, tap <b>Die 2</b> to use its number, or tap <b>Combine</b> to join both dice into a 2-digit number (for example, rolling <b>2</b> and <b>5</b> lets you pick <b>2</b>, <b>5</b>, or combine them into <b>25</b>) to fill your 3 dashes above the grid. Pick one choice per roll; ⇄ switches 12 and 21.</li>
+<li>You can only Combine the two dice if the resulting 2-digit number is <b>25 or less</b> (e.g., 2 and 5 = 25 is allowed, while 4 and 4 = 44 is disabled).</li>
+<li>Use +, −, ×, ÷, brackets, powers, roots or factorials on the numbers in your dashes to make a number on your grid, then tap it to circle it.</li>
+<li>Solo: you get 3 rolls to complete a line.</li>
+<li>Multiplayer (2–4): join with a room code. Everyone gets a different card and races to finish a line first.</li>
+<li>Circle 5 in a row, column or diagonal to win +20 points!</li></ol><button data-a="close">Got it</button>`)}
+
+/* ---------- multiplayer: host holds the state, everyone renders it ---------- */
+const bc='BroadcastChannel'in window?new BroadcastChannel('mathbingo'):null;
+const seen=new Set();
+if(bc)bc.onmessage=e=>receive(e.data);
+else addEventListener('storage',e=>{if(e.key==='mbMsg'&&e.newValue)receive(JSON.parse(e.newValue))});
+function send(m,to){
+ if(!R)return;m={...m,id:uid()+uid(),code:R.code,from:me,to};
+ if(bc)bc.postMessage(m);else store.set('mbMsg',m);
+ R.conns.forEach(c=>{if(c.open)c.send(m)});
+}
+function wire(c){
+ c.on('open',()=>{if(R&&!R.host)send({t:'join',name:myName()})});
+ c.on('data',m=>{if(R&&R.host)c.pid=m.from;receive(m)});
+ c.on('close',()=>{if(!R)return;R.conns.delete(c);if(R.host&&c.pid&&!R.state.started)drop(c.pid)});
+ R.conns.add(c);
+}
+function enter(code,host){
+ points=0;
+ R={code,host,conns:new Set(),round:0,won:0,last:Date.now(),state:null,peer:null};
+ if(host){R.state={size,round:0,started:false,winner:null,players:[{id:me,name:myName(),pts:0,best:0}]};}
+ view='lobby';render();online();
+ const room=R;
+ R.timer=setInterval(()=>{
+  if(R!==room)return;
+  if(R.host)sync();
+  else{
+   send({t:'join',name:myName()});
+   if(R.peer&&R.peer.open&&![...R.conns].some(c=>c.open)){R.conns.forEach(c=>c.close());R.conns.clear();wire(R.peer.connect('mathbingo-'+R.code))}
+   if(Date.now()-R.last>20000){const had=R.state;leave();alert(had?'Lost connection to the host.':'Room not found. Check the code and try again.')}
+  }
+ },2000);
+}
+function online(){
+ if(!window.Peer)return;
+ const room=R,p=R.host?new Peer('mathbingo-'+R.code):new Peer();R.peer=p;
+ p.on('open',()=>{if(R===room&&!R.host)wire(p.connect('mathbingo-'+R.code))});
+ p.on('connection',c=>{if(R===room)wire(c)});
+ p.on('disconnected',()=>{if(R===room&&!p.destroyed)p.reconnect()});
+ p.on('error',e=>{if(R===room&&e.type==='unavailable-id'&&R.state.players.length<2){leave(true);create()}});
+}
+function create(){
+ const used=store.get('mbCodes',[]);let code;
+ do code='MATH-'+(1000+Math.floor(Math.random()*9000));while(used.includes(code));
+ store.set('mbCodes',[...used,code]);enter(code,true);
+}
+function receive(m){
+ if(!R||m.code!==R.code||m.from===me||(m.to&&m.to!==me)||seen.has(m.id))return;
+ seen.add(m.id);
+ if(!R.host){
+  if(m.t==='state'){R.last=Date.now();if(m.s.players.some(p=>p.id===me))apply(m.s)}
+  if(m.t==='deny'){leave();alert('That room is full or the game has already started.')}
+  if(m.t==='end'){leave();alert('The host closed the room.')}
+  return;
+ }
+ const s=R.state,p=s.players.find(p=>p.id===m.from);
+ if(m.t==='join'){
+  if(p)return;
+  if(s.started||s.players.length>=s.size)return send({t:'deny'},m.from);
+  s.players.push({id:m.from,name:m.name,pts:0,best:0});sync();
+ }else if(p){
+  if(m.t==='prog')progress(p,m.best,m.round);
+  if(m.t==='next')next(m.round);
+  if(m.t==='leave')drop(m.from);
+ }
+}
+function sync(){send({t:'state',s:R.state});apply(R.state)}
+function drop(id){R.state.players=R.state.players.filter(p=>p.id!==id);sync()}
+function progress(p,n,round){
+ const s=R.state;if(round!==s.round)return;p.best=n;
+ if(n===5&&!s.winner){s.winner={id:p.id,name:p.name};p.pts+=20}
+ sync();
+}
+function next(round){
+ const s=R.state;if(round!==s.round)return;
+ s.round++;s.started=true;s.winner=null;s.players.forEach(p=>p.best=0);sync();
+}
+function apply(s){
+ const before=R.seenState;R.seenState=JSON.stringify(s);R.state=s;
+ if(before===R.seenState)return;
+ points=s.players.find(p=>p.id===me)?.pts??0;
+ if(s.started&&R.round!==s.round){R.round=s.round;G=newGame();view='game';modal('')}
+ render();
+ if(s.winner&&R.won!==s.round){
+  R.won=s.round;G.done=true;render();
+  modal(`<h2>${esc(s.winner.name.toUpperCase())} WON THE GAME!</h2><p>+20 Points</p>
+  ${[...s.players].sort((a,b)=>b.pts-a.pts).map(p=>`<div class="badge">${esc(p.name)}: ${p.pts} pts${p.id===s.winner.id?' (+20)':''}</div>`).join('')}
+  <button data-a="next">Continue to Next Level</button><button class="w" data-a="quit">Quit Game</button>`);
+ }
+}
+function leave(silent){
+ if(R){send({t:R.host?'end':'leave'});clearInterval(R.timer);const p=R.peer;R=null;if(p)setTimeout(()=>p.destroy(),300)}
+ if(!silent){view='home';G=null;points=0;level=1;modal('');render()}
+}
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+addEventListener('pagehide',e=>{if(!e.persisted)leave()});
+
+/* ---------- actions ---------- */
+function ask(joining){
+ modal(`<h2>${joining?'Join Room':'Create Room'}</h2><input id="nm" maxlength="14" placeholder="Your name" aria-label="Your name" value="${esc(name)}">
+ ${joining?'<input id="code" placeholder="Room code, e.g. MATH-4829" aria-label="Room code" autocapitalize="characters">':''}
+ <b id="err" role="alert"></b><button class="m" data-a="${joining?'join':'create'}">${joining?'Join Room':'Create Room'}</button><button class="w" data-a="close">Cancel</button>`);
+}
+function takeName(){
+ name=$('#nm').value.trim();
+ if(!name){$('#err').textContent='Enter your name to continue.';return false}
+ store.set('mbName',name);return true;
+}
+/* dice sound */
+let audio;
+function tick(f){try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.12,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.06);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.07)}catch(e){}}
+const die=()=>1+Math.floor(Math.random()*6);
+function solo(){G=newGame();view='game';modal('');render()}
+const act={
+ solo(){level=1;solo()},retry:solo,
+ nextlevel(){level++;solo()},
+ multi(){view='setup';render()},
+ rules,close(){modal('')},
+ size(v){size=+v;render()},
+ askCreate(){ask(false)},
+ askJoin(){ask(true)},
+ create(){if(takeName()){modal('');create()}},
+ join(){
+  if(!takeName())return;
+  let c=$('#code').value.trim().toUpperCase().replace(/\s/g,'');if(/^\d{4}$/.test(c))c='MATH-'+c;
+  if(!/^MATH-\d{4}$/.test(c))return $('#err').textContent='Enter a room code like MATH-4829.';
+  modal('');enter(c,false);
+ },
+ copy(){const c=R.code;navigator.clipboard?.writeText(c).then(()=>{const b=$('[data-a=copy]');if(b)b.textContent='Copied!'}).catch(()=>prompt('Copy this code',c))},
+ start(){next(0)},
+ next(){modal('');if(R.host)next(R.state.round);else send({t:'next',round:R.state.round})},
+ quit(){leave()},
+ roll(){
+  const g=G;if(g.rolling||g.done)return;
+  if(!R){if(!g.rolls)return;g.rolls--}
+  g.rolling=true;g.used=true;g.swap=false;g.msg='Rolling…';g.dice=[die(),die()];render();tick(300);navigator.vibrate?.(40);
+  let n=0;const t=setInterval(()=>{
+   if(G!==g)return clearInterval(t);
+   g.dice=[die(),die()];
+   if(++n<9){document.querySelectorAll('.die').forEach((e,k)=>e.innerHTML=pips(g.dice[k]));tick(250+Math.random()*250);return}
+   clearInterval(t);g.rolling=false;g.used=false;g.msg=Number(''+g.dice[0]+g.dice[1])>25?'Tap Die 1 or Die 2.':'Tap Die 1, Die 2 or Combine.';tick(660);navigator.vibrate?.([30,40,30]);render();
+  },80);
+ },
+ swap(){G.swap=!G.swap;render()},
+ put(v){
+  const i=G.slots.indexOf('');
+  if(i<0)G.msg='Dashes are full. Tap Clear first.';
+  else{G.slots[i]=v;G.used=true;G.msg='Make a number, then circle it.'}
+  render();
+ },
+ clear(){G.slots=['','',''];if(G.dice[0]&&!G.rolling)G.used=false;render()},
+ cell(v){
+  if(G.done)return;
+  v=+v;G.marks.has(v)?G.marks.delete(v):G.marks.add(v);
+  const n=best();
+  if(R){
+   if(R.host)progress(R.state.players.find(p=>p.id===me),n,R.state.round);
+   else send({t:'prog',best:n,round:R.state.round});
+  }else if(n===5){
+   G.done=true;addPoints();
+   modal('<h2>YOU WON! (+20 Points)</h2><button data-a="nextlevel">Continue to Next Level</button><button class="w" data-a="quit">Quit Game</button>');
+  }
+  render();
+ }
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)act[b.dataset.a](b.dataset.v)});
+document.addEventListener('input',e=>{
+ if(e.target.id==='nm'){name=e.target.value;store.set('mbName',name)}
+
+});
+render();
+</script>
+</body>
+</html>
